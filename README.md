@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/YOUR_GITHUB_HANDLE/neurogenesis/actions/workflows/ci.yml"><img src="https://github.com/YOUR_GITHUB_HANDLE/neurogenesis/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/HenrikBrehm/neurogenesis/actions/workflows/ci.yml"><img src="https://github.com/HenrikBrehm/neurogenesis/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <img src="https://img.shields.io/badge/license-MIT-22d3ee" alt="MIT" />
   <img src="https://img.shields.io/badge/TypeScript-strict-3178c6" alt="TypeScript strict" />
   <img src="https://img.shields.io/badge/Next.js-15-000" alt="Next.js 15" />
@@ -18,12 +18,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/YOUR_GITHUB_HANDLE/neurogenesis"><strong>Live demo</strong></a> ·
+  <a href="https://github.com/HenrikBrehm/neurogenesis"><strong>Live demo</strong></a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="#what-makes-this-different">What's different</a> ·
   <a href="#how-it-works">How it works</a>
   <br />
-  <a href="https://vercel.com/new/clone?repository-url=https://github.com/YOUR_GITHUB_HANDLE/neurogenesis"><img src="https://vercel.com/button" alt="Deploy with Vercel" /></a>
+  <a href="https://vercel.com/new/clone?repository-url=https://github.com/HenrikBrehm/neurogenesis"><img src="https://vercel.com/button" alt="Deploy with Vercel" /></a>
 </p>
 
 > 📸 _Screenshots / a short capture of the live sim go here — drop them into `assets/`._
@@ -50,7 +50,7 @@ These are the three non-negotiable pillars: **determinism & seed-sharing**,
 ## Quickstart
 
 ```bash
-git clone https://github.com/YOUR_GITHUB_HANDLE/neurogenesis.git
+git clone https://github.com/HenrikBrehm/neurogenesis.git
 cd neurogenesis
 npm ci
 npm run dev

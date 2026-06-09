@@ -20,13 +20,13 @@
   ],
   "license": "MIT",
   "author": "Henrik",
-  "homepage": "https://github.com/YOUR_GITHUB_HANDLE/neurogenesis#readme",
+  "homepage": "https://github.com/HenrikBrehm/neurogenesis#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/YOUR_GITHUB_HANDLE/neurogenesis.git"
+    "url": "git+https://github.com/HenrikBrehm/neurogenesis.git"
   },
   "bugs": {
-    "url": "https://github.com/YOUR_GITHUB_HANDLE/neurogenesis/issues"
+    "url": "https://github.com/HenrikBrehm/neurogenesis/issues"
   },
   "engines": {
     "node": ">=20"
