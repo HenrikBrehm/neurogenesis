@@ -69,6 +69,51 @@ export class SpatialGrid {
   }
 
   /**
+   * Closure-free neighbour query for the hot path: writes the indices of entities within
+   * `radius` (toroidal) into `out` and returns the count (capped at out.length). The
+   * caller recomputes distances as needed. Deterministic cell visitation order.
+   */
+  collectInRadius(
+    x: number,
+    y: number,
+    radius: number,
+    posX: Float64Array,
+    posY: Float64Array,
+    out: Int32Array,
+  ): number {
+    const { cols, rows, cellSize, cellStart, order, width, height } = this
+    const radius2 = radius * radius
+    const cap = out.length
+    const cellRadius = Math.max(1, Math.ceil(radius / cellSize))
+    const cx = Math.min(cols - 1, Math.floor(wrapCoord(x, width) / cellSize))
+    const cy = Math.min(rows - 1, Math.floor(wrapCoord(y, height) / cellSize))
+    const spanX = Math.min(cellRadius * 2 + 1, cols)
+    const spanY = Math.min(cellRadius * 2 + 1, rows)
+    let count = 0
+    for (let oy = 0; oy < spanY; oy++) {
+      let gy = (cy - cellRadius + oy) % rows
+      if (gy < 0) gy += rows
+      const rowBase = gy * cols
+      for (let ox = 0; ox < spanX; ox++) {
+        let gx = (cx - cellRadius + ox) % cols
+        if (gx < 0) gx += cols
+        const cell = rowBase + gx
+        const end = cellStart[cell + 1]
+        for (let k = cellStart[cell]; k < end; k++) {
+          const j = order[k]
+          const d2 = toroidalDist2(x, y, posX[j], posY[j], width, height)
+          if (d2 <= radius2) {
+            if (count >= cap) return count
+            out[count] = j
+            count += 1
+          }
+        }
+      }
+    }
+    return count
+  }
+
+  /**
    * Invoke `fn(index, dist2)` for every entity whose toroidal distance to (x, y)
    * is within `radius`. Cells are visited in a deterministic order.
    */

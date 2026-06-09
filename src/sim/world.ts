@@ -28,7 +28,7 @@ import { selectNoveltyParent } from './evolution/novelty'
 import { GenerationTracker } from './evolution/selection'
 import { EVOLUTION_MODE, SPECIES, type SimConfig, type WorldState } from './types'
 import { SpatialGrid } from './world/space'
-import { wrapCoord } from './world/vec'
+import { toroidalDist2, wrapCoord } from './world/vec'
 
 const BRAIN_COST_PER_NEURON = 0.0004
 const REPRO_OFFSET = 4
@@ -43,6 +43,8 @@ export interface StepScratch {
   bd: Float64Array
   niche: Int32Array
   nicheCount: Int32Array
+  /** Neighbour-index scratch for closure-free grid queries. */
+  cand: Int32Array
 }
 
 function allocSlot(
@@ -106,17 +108,30 @@ function spawnFood(world: WorldState): void {
   }
 }
 
-function eatFood(world: WorldState, foodGrid: SpatialGrid, i: number, radius: number): void {
+function eatFood(
+  world: WorldState,
+  foodGrid: SpatialGrid,
+  i: number,
+  radius: number,
+  cand: Int32Array,
+): void {
   const c = world.creatures
   const r = world.resources
+  const cfg = world.config
+  const px = c.posX[i]
+  const py = c.posY[i]
+  const n = foodGrid.collectInRadius(px, py, radius, r.posX, r.posY, cand)
   let bestJ = -1
-  let bestD2 = radius * radius + 1
-  foodGrid.forEachInRadius(c.posX[i], c.posY[i], radius, r.posX, r.posY, (j, d2) => {
-    if (r.alive[j] && r.amount[j] > 0 && d2 < bestD2) {
+  let bestD2 = Infinity
+  for (let q = 0; q < n; q++) {
+    const j = cand[q]
+    if (!r.alive[j] || r.amount[j] <= 0) continue
+    const d2 = toroidalDist2(px, py, r.posX[j], r.posY[j], cfg.worldWidth, cfg.worldHeight)
+    if (d2 < bestD2) {
       bestD2 = d2
       bestJ = j
     }
-  })
+  }
   if (bestJ >= 0) {
     c.energy[i] += r.amount[bestJ]
     c.foodEaten[i] = (c.foodEaten[i] + 1) >>> 0
@@ -125,20 +140,26 @@ function eatFood(world: WorldState, foodGrid: SpatialGrid, i: number, radius: nu
   }
 }
 
-function predation(world: WorldState, creatureGrid: SpatialGrid): void {
+function predation(world: WorldState, creatureGrid: SpatialGrid, cand: Int32Array): void {
   const c = world.creatures
   const cfg = world.config
   const radius = cfg.attackRange
   for (let i = 0; i < c.count; i++) {
     if (c.species[i] !== SPECIES.Carnivore || !c.alive[i]) continue
+    const px = c.posX[i]
+    const py = c.posY[i]
+    const n = creatureGrid.collectInRadius(px, py, radius, c.posX, c.posY, cand)
     let bestJ = -1
-    let bestD2 = radius * radius + 1
-    creatureGrid.forEachInRadius(c.posX[i], c.posY[i], radius, c.posX, c.posY, (j, d2) => {
-      if (j !== i && c.alive[j] && c.species[j] === SPECIES.Herbivore && d2 < bestD2) {
+    let bestD2 = Infinity
+    for (let q = 0; q < n; q++) {
+      const j = cand[q]
+      if (j === i || !c.alive[j] || c.species[j] !== SPECIES.Herbivore) continue
+      const d2 = toroidalDist2(px, py, c.posX[j], c.posY[j], cfg.worldWidth, cfg.worldHeight)
+      if (d2 < bestD2) {
         bestD2 = d2
         bestJ = j
       }
-    })
+    }
     if (bestJ >= 0) {
       const gain = c.energy[bestJ] > 0 ? c.energy[bestJ] * cfg.attackEnergyGain : cfg.foodEnergy
       c.energy[i] += gain
@@ -332,7 +353,7 @@ export function stepWorld(
     const gBase = i * gStride
     const sBase = i * hidden
     const vision = cfg.visionRange * bodyGene(gp, gBase, BODY.Vision)
-    computeSenses(world, creatureGrid, foodGrid, i, vision, scratch.senses)
+    computeSenses(world, creatureGrid, foodGrid, i, vision, scratch.senses, scratch.cand)
     brainForward(
       gp,
       gBase,
@@ -369,12 +390,13 @@ export function stepWorld(
     c.bdSumSpeed[i] += sp
     c.bdSumTurn[i] += turnSignal < 0 ? -turnSignal : turnSignal
     if (scratch.senses[SENSE.Proximity] > 0) c.bdSocialTicks[i] = (c.bdSocialTicks[i] + 1) >>> 0
-    if (c.species[i] === SPECIES.Herbivore) eatFood(world, foodGrid, i, cfg.attackRange)
+    if (c.species[i] === SPECIES.Herbivore)
+      eatFood(world, foodGrid, i, cfg.attackRange, scratch.cand)
     if (c.energy[i] > cfg.maxEnergy) c.energy[i] = cfg.maxEnergy
   }
 
   creatureGrid.rebuild(c.count, c.posX, c.posY)
-  if (cfg.predatorPreyEnabled) predation(world, creatureGrid)
+  if (cfg.predatorPreyEnabled) predation(world, creatureGrid, scratch.cand)
 
   for (let i = 0; i < c.count; i++) {
     if (c.energy[i] <= 0 || (cfg.maxAge > 0 && c.age[i] >= cfg.maxAge)) {
@@ -449,6 +471,7 @@ export class SimEngine {
       bd: new Float64Array(cfg.maxPopulation * BD_DIM),
       niche: new Int32Array(cfg.maxPopulation),
       nicheCount: new Int32Array(NICHE_COUNT),
+      cand: new Int32Array(cfg.maxPopulation),
     }
     this.archive = makeMapElitesArchive(world.genomeStride)
     this.generationLengthTicks = options.generationLengthTicks ?? DEFAULT_GENERATION_TICKS

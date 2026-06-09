@@ -2,7 +2,8 @@
  * creatures/senses — builds the fixed-length sensory input vector each tick, with no
  * trigonometry. Heading is a stored unit vector; directions to targets are scored by
  * dot product (forward alignment) and cross product (left/right lateral). Vision uses
- * the spatial grid for nearest food / prey / threat. Writes into a caller-owned buffer.
+ * the spatial grid for nearest food / prey / threat. Allocation-free on the hot path:
+ * neighbour indices are gathered into a caller-owned scratch buffer (no closures).
  */
 
 import { SPECIES, type WorldState } from '../types'
@@ -20,6 +21,7 @@ export function computeSenses(
   i: number,
   visionRange: number,
   out: Float64Array,
+  cand: Int32Array,
 ): void {
   const c = world.creatures
   const r = world.resources
@@ -39,12 +41,18 @@ export function computeSenses(
   // Nearest food within vision.
   let fJ = -1
   let fD2 = Infinity
-  foodGrid.forEachInRadius(px, py, visionRange, r.posX, r.posY, (j, d2) => {
-    if (r.alive[j] && r.amount[j] > 0 && d2 < fD2) {
+  const fn = foodGrid.collectInRadius(px, py, visionRange, r.posX, r.posY, cand)
+  for (let q = 0; q < fn; q++) {
+    const j = cand[q]
+    if (!r.alive[j] || r.amount[j] <= 0) continue
+    const dx = wrapDelta(r.posX[j] - px, W)
+    const dy = wrapDelta(r.posY[j] - py, H)
+    const d2 = dx * dx + dy * dy
+    if (d2 < fD2) {
       fD2 = d2
       fJ = j
     }
-  })
+  }
   if (fJ >= 0) {
     const dx = wrapDelta(r.posX[fJ] - px, W)
     const dy = wrapDelta(r.posY[fJ] - py, H)
@@ -67,9 +75,14 @@ export function computeSenses(
   let threatJ = -1
   let threatD2 = Infinity
   let neighbours = 0
-  creatureGrid.forEachInRadius(px, py, visionRange, c.posX, c.posY, (j, d2) => {
-    if (j === i) return
+  const cn = creatureGrid.collectInRadius(px, py, visionRange, c.posX, c.posY, cand)
+  for (let q = 0; q < cn; q++) {
+    const j = cand[q]
+    if (j === i) continue
     neighbours += 1
+    const dx = wrapDelta(c.posX[j] - px, W)
+    const dy = wrapDelta(c.posY[j] - py, H)
+    const d2 = dx * dx + dy * dy
     if (c.species[j] === SPECIES.Herbivore) {
       if (d2 < preyD2) {
         preyD2 = d2
@@ -79,7 +92,7 @@ export function computeSenses(
       threatD2 = d2
       threatJ = j
     }
-  })
+  }
 
   if (preyJ >= 0) {
     const dx = wrapDelta(c.posX[preyJ] - px, W)
