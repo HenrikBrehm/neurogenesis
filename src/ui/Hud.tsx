@@ -16,7 +16,12 @@ function Stat({ label, value, accent }: { label: string; value: string; accent?:
   return (
     <div className="stat">
       <span className="stat__label">{label}</span>
-      <span className={`stat__value${accent ? ` stat__value--${accent}` : ''}`}>{value}</span>
+      <span
+        className={`stat__value${accent ? ` stat__value--${accent}` : ''}`}
+        data-testid={`stat-${label.toLowerCase()}`}
+      >
+        {value}
+      </span>
     </div>
   )
 }
@@ -50,7 +55,7 @@ export function Hud() {
         NEURO<span className="hud__title-accent">GENESIS</span>
       </div>
       <div className="hud__row">
-        <button className="btn btn--primary" onClick={togglePlay}>
+        <button className="btn btn--primary" onClick={togglePlay} data-testid="play-toggle">
           {playing ? '❚❚ Pause' : '▶ Play'}
         </button>
         <button className="btn" onClick={reseed}>
@@ -97,7 +102,7 @@ export function Hud() {
         <Stat label="FPS" value={String(fps)} accent={fpsAccent} />
       </div>
       <div className="hud__seed">
-        seed <code>{seedHex || '…'}</code>
+        seed <code data-testid="seed">{seedHex || '…'}</code>
       </div>
     </div>
   )
