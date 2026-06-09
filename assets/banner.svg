@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-label="NEUROGENESIS banner">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="85%">
+      <stop offset="0%" stop-color="#0e1622" />
+      <stop offset="100%" stop-color="#0a0e14" />
+    </radialGradient>
+    <linearGradient id="title" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#22d3ee" />
+      <stop offset="100%" stop-color="#e879f9" />
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="400" fill="url(#bg)" />
+
+  <!-- scattered creatures (herbivores cyan/green, carnivores magenta) -->
+  <g opacity="0.85">
+    <circle cx="120" cy="80" r="4" fill="#22d3ee" />
+    <circle cx="190" cy="150" r="3" fill="#34d399" />
+    <circle cx="80" cy="220" r="3" fill="#22d3ee" />
+    <circle cx="240" cy="300" r="5" fill="#e879f9" />
+    <circle cx="160" cy="340" r="3" fill="#34d399" />
+    <circle cx="300" cy="110" r="3" fill="#22d3ee" />
+    <circle cx="360" cy="250" r="4" fill="#34d399" />
+    <circle cx="430" cy="70" r="3" fill="#22d3ee" />
+    <circle cx="470" cy="330" r="5" fill="#e879f9" />
+    <circle cx="520" cy="160" r="3" fill="#34d399" />
+    <circle cx="980" cy="90" r="3" fill="#22d3ee" />
+    <circle cx="1040" cy="170" r="4" fill="#34d399" />
+    <circle cx="1110" cy="120" r="3" fill="#22d3ee" />
+    <circle cx="1160" cy="250" r="5" fill="#e879f9" />
+    <circle cx="1050" cy="300" r="3" fill="#34d399" />
+    <circle cx="1200" cy="80" r="3" fill="#22d3ee" />
+    <circle cx="900" cy="320" r="4" fill="#34d399" />
+    <circle cx="860" cy="200" r="3" fill="#22d3ee" />
+    <circle cx="1230" cy="330" r="3" fill="#e879f9" />
+    <circle cx="760" cy="100" r="3" fill="#34d399" />
+    <circle cx="700" cy="320" r="4" fill="#22d3ee" />
+    <circle cx="600" cy="90" r="3" fill="#34d399" />
+  </g>
+
+  <!-- brain motif: input -> hidden -> output -->
+  <g stroke="#22d3ee" stroke-opacity="0.35" stroke-width="1.5">
+    <line x1="600" y1="150" x2="660" y2="200" />
+    <line x1="600" y1="200" x2="660" y2="200" />
+    <line x1="600" y1="250" x2="660" y2="200" />
+    <line x1="660" y1="200" x2="720" y2="180" stroke="#e879f9" />
+    <line x1="660" y1="200" x2="720" y2="220" stroke="#e879f9" />
+  </g>
+
+  <text x="640" y="205" text-anchor="middle" font-family="ui-monospace, 'JetBrains Mono', monospace" font-size="76" font-weight="700" letter-spacing="16" fill="url(#title)">NEUROGENESIS</text>
+  <text x="640" y="252" text-anchor="middle" font-family="ui-sans-serif, system-ui, sans-serif" font-size="21" letter-spacing="3" fill="#6b7d92">deterministic neural-creature evolution · in your browser</text>
+</svg>
