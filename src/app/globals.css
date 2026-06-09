@@ -1,0 +1,56 @@
+:root {
+  --bg: #0a0e14;
+  --bg-2: #0d131c;
+  --panel: #111722;
+  --panel-2: #0c121b;
+  --border: #1e2a3a;
+  --text: #c9d6e4;
+  --text-dim: #6b7d92;
+  --cyan: #22d3ee;
+  --magenta: #e879f9;
+  --green: #34d399;
+  --amber: #fbbf24;
+  --red: #f87171;
+  --font-mono: ui-monospace, 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+.boot {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  text-align: center;
+  font-family: var(--font-mono);
+}
+
+.boot__title {
+  margin: 0;
+  color: var(--cyan);
+  letter-spacing: 0.3em;
+  font-size: 2rem;
+  font-weight: 600;
+}
+
+.boot__subtitle {
+  color: var(--text-dim);
+  letter-spacing: 0.05em;
+}

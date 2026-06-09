@@ -1,0 +1,75 @@
+{
+  "name": "neurogenesis",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser-native, fully deterministic open-source ecosystem where neural creatures evolve over generations.",
+  "keywords": [
+    "artificial-life",
+    "alife",
+    "evolution",
+    "neural-network",
+    "neuroevolution",
+    "simulation",
+    "map-elites",
+    "novelty-search",
+    "quality-diversity",
+    "determinism",
+    "webworker",
+    "nextjs",
+    "typescript"
+  ],
+  "license": "MIT",
+  "author": "Henrik",
+  "homepage": "https://github.com/YOUR_GITHUB_HANDLE/neurogenesis#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YOUR_GITHUB_HANDLE/neurogenesis.git"
+  },
+  "bugs": {
+    "url": "https://github.com/YOUR_GITHUB_HANDLE/neurogenesis/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint --no-config-lookup --config eslint.flat.mjs .",
+    "lint:fix": "eslint --no-config-lookup --config eslint.flat.mjs . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:perf": "vitest run --config vitest.perf.config.ts",
+    "test:e2e": "playwright test"
+  },
+  "prettier": {
+    "semi": false,
+    "singleQuote": true,
+    "printWidth": 100,
+    "trailingComma": "all",
+    "tabWidth": 2
+  },
+  "dependencies": {
+    "next": "^15.1.6",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zustand": "^5.0.3"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3.2.0",
+    "@playwright/test": "^1.50.0",
+    "@types/node": "^22.10.7",
+    "@types/react": "^19.0.7",
+    "@types/react-dom": "^19.0.3",
+    "eslint": "^9.18.0",
+    "eslint-config-next": "^15.1.6",
+    "eslint-config-prettier": "^10.0.1",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.20.0",
+    "vitest": "^3.0.2"
+  }
+}
