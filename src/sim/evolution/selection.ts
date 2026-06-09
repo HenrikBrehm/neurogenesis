@@ -10,6 +10,12 @@
  */
 
 import { SPECIES, type WorldState } from '../types'
+import {
+  BD_DIM,
+  behaviorDiversity,
+  computePopulationDescriptors,
+  nicheCoverage,
+} from './descriptor'
 
 export interface FitnessWeights {
   lifespan: number
@@ -43,6 +49,8 @@ export interface GenerationStats {
   meanLifespan: number
   herbivores: number
   carnivores: number
+  behaviorDiversity: number
+  nicheCoverage: number
 }
 
 /** Aggregates lifetime stats of creatures dying within each fixed-length generation window. */
@@ -83,6 +91,8 @@ export class GenerationTracker {
       if (c.species[i] === SPECIES.Carnivore) carnivores += 1
       else herbivores += 1
     }
+    const descriptors = new Float64Array(c.count * BD_DIM)
+    computePopulationDescriptors(world, descriptors)
     const stats: GenerationStats = {
       generationIndex: this.genIndex,
       tick,
@@ -94,6 +104,8 @@ export class GenerationTracker {
       meanLifespan: this.deaths > 0 ? this.lifespanSum / this.deaths : 0,
       herbivores,
       carnivores,
+      behaviorDiversity: behaviorDiversity(descriptors, c.count),
+      nicheCoverage: nicheCoverage(descriptors, c.count),
     }
     this.history.push(stats)
     this.genIndex += 1

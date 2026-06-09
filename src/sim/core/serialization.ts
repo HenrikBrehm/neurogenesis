@@ -18,11 +18,11 @@ import {
   type SimConfig,
   type WorldState,
 } from '../types'
-import { fnv1a64 } from './hash'
+import { hash64Hex } from './hash'
 import { makeRng, readRngState, RNG_STATE_BYTES, writeRngState } from './rng'
 
 export const SNAPSHOT_MAGIC = 0x4e47454e // 'NGEN'
-export const SNAPSHOT_VERSION = 2
+export const SNAPSHOT_VERSION = 3
 
 /** Thrown when a buffer cannot be decoded (bad magic or unsupported version). */
 export class SnapshotError extends Error {
@@ -64,8 +64,9 @@ const CONFIG_F64_FIELDS = [
 
 const CONFIG_BYTES = CONFIG_F64_FIELDS.length * 8 + 2
 // id4 + alive1 + 6×f64(48) + age4 + species1 + genomeOffset4 + brainStateOffset4
-// + birthTick4 + generation4 + offspring4 + foodEaten4
-const ENTITY_BYTES_PER = 82
+// + birthTick4 + generation4 + offspring4 + foodEaten4  (= 82)
+// + bdSumSpeed8 + bdSumTurn8 + bdSocialTicks4 + bdStartX8 + bdStartY8  (= 36)
+const ENTITY_BYTES_PER = 118
 const RESOURCE_BYTES_PER = 25 // posX8 + posY8 + amount8 + alive1
 
 // --- SoA construction ---
@@ -90,6 +91,11 @@ function makeEntitySoA(capacity: number): EntitySoA {
     generation: new Uint32Array(capacity),
     offspring: new Uint32Array(capacity),
     foodEaten: new Uint32Array(capacity),
+    bdSumSpeed: new Float64Array(capacity),
+    bdSumTurn: new Float64Array(capacity),
+    bdSocialTicks: new Uint32Array(capacity),
+    bdStartX: new Float64Array(capacity),
+    bdStartY: new Float64Array(capacity),
   }
 }
 
@@ -293,6 +299,11 @@ export function serializeWorld(world: WorldState): ArrayBuffer {
   o = writeU32(view, o, c.generation, c.count)
   o = writeU32(view, o, c.offspring, c.count)
   o = writeU32(view, o, c.foodEaten, c.count)
+  o = writeF64(view, o, c.bdSumSpeed, c.count)
+  o = writeF64(view, o, c.bdSumTurn, c.count)
+  o = writeU32(view, o, c.bdSocialTicks, c.count)
+  o = writeF64(view, o, c.bdStartX, c.count)
+  o = writeF64(view, o, c.bdStartY, c.count)
 
   view.setUint32(o, r.count, true)
   o += 4
@@ -363,6 +374,11 @@ export function deserializeWorld(buffer: ArrayBuffer): WorldState {
   o = readU32(view, o, creatures.generation, cCount)
   o = readU32(view, o, creatures.offspring, cCount)
   o = readU32(view, o, creatures.foodEaten, cCount)
+  o = readF64(view, o, creatures.bdSumSpeed, cCount)
+  o = readF64(view, o, creatures.bdSumTurn, cCount)
+  o = readU32(view, o, creatures.bdSocialTicks, cCount)
+  o = readF64(view, o, creatures.bdStartX, cCount)
+  o = readF64(view, o, creatures.bdStartY, cCount)
 
   const rCount = view.getUint32(o, true)
   o += 4
@@ -400,14 +416,15 @@ export function deserializeWorld(buffer: ArrayBuffer): WorldState {
   }
 }
 
-/** 64-bit FNV-1a hash over the canonical serialization, EXCLUDING the magic+version header. */
-export function worldHash(world: WorldState): bigint {
+/** Fast 64-bit world hash (hex) over the canonical serialization, EXCLUDING the magic+version header. */
+export function worldHashHex(world: WorldState): string {
   const buf = serializeWorld(world)
-  return fnv1a64(new Uint8Array(buf, 8))
+  return hash64Hex(new Uint8Array(buf, 8))
 }
 
-export function worldHashHex(world: WorldState): string {
-  return worldHash(world).toString(16).padStart(16, '0')
+/** The world hash as a bigint (parsed from worldHashHex). */
+export function worldHash(world: WorldState): bigint {
+  return BigInt('0x' + worldHashHex(world))
 }
 
 // --- compact seed share (seed + config only, for a fresh forkable world) ---

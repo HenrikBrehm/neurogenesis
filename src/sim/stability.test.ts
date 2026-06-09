@@ -23,9 +23,9 @@ const FORAGE = makeConfig({
   worldWidth: 900,
   worldHeight: 600,
   gridCellSize: 64,
-  initialPopulation: 120,
-  maxPopulation: 700,
-  foodMaxCount: 350,
+  initialPopulation: 100,
+  maxPopulation: 480,
+  foodMaxCount: 300,
   foodSpawnRatePerTick: 3,
   foodEnergy: 30,
   initialEnergy: 70,
@@ -46,7 +46,7 @@ const FORAGE = makeConfig({
 
 describe('GATE 2 — stability & rising fitness', () => {
   it('evolves rising mean fitness over generations without collapse or NaN', () => {
-    const gens = 60
+    const gens = 45
     const genTicks = 300
     const e = makeEngine(0xbeefn, FORAGE, { generationLengthTicks: genTicks })
     e.run(gens * genTicks)

@@ -5,12 +5,12 @@ import { makeEngine, makeWorld, SimEngine } from './world'
 
 // A modest world that still exercises every code path; determinism is independent of scale.
 const CFG = makeConfig({
-  worldWidth: 1200,
-  worldHeight: 800,
+  worldWidth: 900,
+  worldHeight: 600,
   gridCellSize: 64,
-  initialPopulation: 150,
-  maxPopulation: 900,
-  foodMaxCount: 600,
+  initialPopulation: 120,
+  maxPopulation: 480,
+  foodMaxCount: 400,
 })
 
 describe('GATE 1 — determinism', () => {

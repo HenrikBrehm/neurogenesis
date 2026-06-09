@@ -24,3 +24,21 @@ export function fnv1a64(bytes: Uint8Array): bigint {
 export function hashToHex(bytes: Uint8Array): string {
   return fnv1a64(bytes).toString(16).padStart(16, '0')
 }
+
+/**
+ * Fast 64-bit hash as a 16-char hex string: two independent 32-bit lanes mixed with
+ * Math.imul (BigInt-free, so it stays cheap even over megabyte-scale world snapshots).
+ * Used for the world hash, where throughput matters more than the exact FNV-1a-64 value.
+ */
+export function hash64Hex(bytes: Uint8Array): string {
+  let h1 = 0x811c9dc5 | 0
+  let h2 = 0xc2b2ae35 | 0
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i]
+    h1 = Math.imul(h1 ^ b, 0x01000193)
+    h2 = Math.imul(h2 ^ b, 0x85ebca77)
+  }
+  h1 = (h1 ^ (h1 >>> 16)) >>> 0
+  h2 = (h2 ^ (h2 >>> 13)) >>> 0
+  return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0')
+}

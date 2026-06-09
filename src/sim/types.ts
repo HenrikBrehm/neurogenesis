@@ -86,6 +86,12 @@ export interface EntitySoA {
   generation: Uint32Array
   offspring: Uint32Array
   foodEaten: Uint32Array
+  // Behaviour-descriptor accumulators (quality-diversity selection + diversity telemetry).
+  bdSumSpeed: Float64Array
+  bdSumTurn: Float64Array
+  bdSocialTicks: Uint32Array
+  bdStartX: Float64Array
+  bdStartY: Float64Array
 }
 
 /** Food storage as a Structure-of-Arrays, densely packed in [0, count). */

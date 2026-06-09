@@ -69,3 +69,28 @@ export {
   GenerationTracker,
   computeFitness,
 } from './evolution/selection'
+export {
+  BD_DIM,
+  NICHE_COUNT,
+  behaviorDiversity,
+  computePopulationDescriptors,
+  nicheCoverage,
+  nicheIndexAt,
+  writeDescriptor,
+} from './evolution/descriptor'
+export { selectNoveltyParent } from './evolution/novelty'
+export {
+  type MapElitesArchive,
+  archiveConsider,
+  makeMapElitesArchive,
+  selectArchiveNiche,
+} from './evolution/mapelites'
+export {
+  SHARE_PARAM,
+  buildShareHash,
+  decodeBase64Url,
+  decodeShare,
+  encodeBase64Url,
+  encodeShare,
+  parseShareHash,
+} from './share/url'

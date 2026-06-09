@@ -13,12 +13,20 @@
 import { DEFAULT_CONFIG } from './config'
 import { brainForward } from './creatures/brain'
 import { bodyGene, dietSpecies, mutateGenomeInto, writeSeedGenome } from './creatures/genome'
-import { ACTION, ACTION_COUNT, BODY, SENSE_COUNT } from './creatures/layout'
+import { ACTION, ACTION_COUNT, BODY, SENSE, SENSE_COUNT } from './creatures/layout'
 import { computeSenses } from './creatures/senses'
 import { makeWorldState } from './core/serialization'
 import { nextFloatRange, nextUnitVector } from './core/rng'
+import { BD_DIM, NICHE_COUNT, nicheIndexAt, writeDescriptor } from './evolution/descriptor'
+import {
+  archiveConsider,
+  makeMapElitesArchive,
+  type MapElitesArchive,
+  selectArchiveNiche,
+} from './evolution/mapelites'
+import { selectNoveltyParent } from './evolution/novelty'
 import { GenerationTracker } from './evolution/selection'
-import { SPECIES, type SimConfig, type WorldState } from './types'
+import { EVOLUTION_MODE, SPECIES, type SimConfig, type WorldState } from './types'
 import { SpatialGrid } from './world/space'
 import { wrapCoord } from './world/vec'
 
@@ -31,6 +39,10 @@ export interface StepScratch {
   senses: Float64Array
   actions: Float64Array
   hidden: Float64Array
+  /** Quality-diversity working buffers (population descriptors + niche map). */
+  bd: Float64Array
+  niche: Int32Array
+  nicheCount: Int32Array
 }
 
 function allocSlot(
@@ -60,6 +72,11 @@ function allocSlot(
   c.generation[slot] = generation >>> 0
   c.offspring[slot] = 0
   c.foodEaten[slot] = 0
+  c.bdSumSpeed[slot] = 0
+  c.bdSumTurn[slot] = 0
+  c.bdSocialTicks[slot] = 0
+  c.bdStartX[slot] = x
+  c.bdStartY[slot] = y
   c.genomeOffset[slot] = slot * world.genomeStride
   c.brainStateOffset[slot] = slot * world.brainStride
   return slot
@@ -157,6 +174,11 @@ function compactCreatures(world: WorldState): void {
         c.generation[w] = c.generation[i]
         c.offspring[w] = c.offspring[i]
         c.foodEaten[w] = c.foodEaten[i]
+        c.bdSumSpeed[w] = c.bdSumSpeed[i]
+        c.bdSumTurn[w] = c.bdSumTurn[i]
+        c.bdSocialTicks[w] = c.bdSocialTicks[i]
+        c.bdStartX[w] = c.bdStartX[i]
+        c.bdStartY[w] = c.bdStartY[i]
         c.genomeOffset[w] = w * gStride
         c.brainStateOffset[w] = w * bStride
         const gs = i * gStride
@@ -189,16 +211,67 @@ function compactResources(world: WorldState): void {
   r.count = w
 }
 
-function reproduce(world: WorldState, tracker: GenerationTracker | null): void {
+/**
+ * Compute each live creature's behaviour niche (for novelty weighting) and, in MAP-Elites
+ * mode, feed every creature into the persistent archive. Pure function of serialized
+ * state, so the niche assignment is deterministic and save/load-safe.
+ */
+function buildNicheMaps(
+  world: WorldState,
+  scratch: StepScratch,
+  n: number,
+  archive: MapElitesArchive | null,
+): void {
+  const c = world.creatures
+  const { bd, niche, nicheCount } = scratch
+  const gp = world.genomePool
+  const stride = world.genomeStride
+  nicheCount.fill(0)
+  for (let i = 0; i < n; i++) {
+    writeDescriptor(world, i, bd, i * BD_DIM)
+    const k = nicheIndexAt(bd, i * BD_DIM)
+    niche[i] = k
+    nicheCount[k] += 1
+    if (archive !== null) archiveConsider(archive, k, c.energy[i], gp, i * stride)
+  }
+}
+
+function reproduce(
+  world: WorldState,
+  scratch: StepScratch,
+  archive: MapElitesArchive | null,
+  tracker: GenerationTracker | null,
+): void {
   const c = world.creatures
   const cfg = world.config
   const rng = world.rng
   const hidden = world.brainStride
+  const mode = cfg.evolutionMode
   const n = c.count
+
+  // In Novelty / MAP-Elites modes the parent genome is chosen by behaviour, not by
+  // self-cloning, so reproductive effort spreads across the behaviour space.
+  if (mode !== EVOLUTION_MODE.Natural && n > 0) {
+    buildNicheMaps(world, scratch, n, mode === EVOLUTION_MODE.MapElites ? archive : null)
+  }
+
   for (let i = 0; i < n; i++) {
     if (c.count >= c.capacity) break
     if (c.alive[i] && c.energy[i] >= cfg.reproductionThreshold && c.age[i] >= cfg.maturityAge) {
       c.energy[i] -= cfg.reproductionCost
+      // Default: clone self (Natural). QD modes substitute a behaviour-chosen parent.
+      let srcPool = world.genomePool
+      let srcBase = i * world.genomeStride
+      if (mode === EVOLUTION_MODE.Novelty) {
+        srcBase =
+          selectNoveltyParent(n, scratch.niche, scratch.nicheCount, rng) * world.genomeStride
+      } else if (mode === EVOLUTION_MODE.MapElites && archive !== null) {
+        const niche = selectArchiveNiche(archive, rng)
+        if (niche >= 0) {
+          srcPool = archive.eliteGenome
+          srcBase = niche * world.genomeStride
+        }
+      }
       const dir = nextUnitVector(rng)
       const ox = wrapCoord(c.posX[i] + dir[0] * REPRO_OFFSET, cfg.worldWidth)
       const oy = wrapCoord(c.posY[i] + dir[1] * REPRO_OFFSET, cfg.worldHeight)
@@ -215,8 +288,8 @@ function reproduce(world: WorldState, tracker: GenerationTracker | null): void {
         mutateGenomeInto(
           world.genomePool,
           slot * world.genomeStride,
-          world.genomePool,
-          i * world.genomeStride,
+          srcPool,
+          srcBase,
           hidden,
           rng,
           cfg.mutationRate,
@@ -238,6 +311,7 @@ export function stepWorld(
   creatureGrid: SpatialGrid,
   foodGrid: SpatialGrid,
   scratch: StepScratch,
+  archive: MapElitesArchive | null,
   tracker: GenerationTracker | null,
 ): void {
   const cfg = world.config
@@ -272,8 +346,8 @@ export function stepWorld(
     )
 
     const thrust = scratch.actions[ACTION.Thrust]
-    const turn =
-      scratch.actions[ACTION.Turn] * cfg.maxTurnPerTick * bodyGene(gp, gBase, BODY.TurnRate)
+    const turnSignal = scratch.actions[ACTION.Turn]
+    const turn = turnSignal * cfg.maxTurnPerTick * bodyGene(gp, gBase, BODY.TurnRate)
     const hx = c.headingX[i]
     const hy = c.headingY[i]
     let nhx = hx + turn * -hy
@@ -292,6 +366,9 @@ export function stepWorld(
     c.energy[i] -=
       cfg.baseMetabolismPerTick * size + cfg.moveCostPerSpeed * sp + BRAIN_COST_PER_NEURON * hidden
     c.age[i] = (c.age[i] + 1) >>> 0
+    c.bdSumSpeed[i] += sp
+    c.bdSumTurn[i] += turnSignal < 0 ? -turnSignal : turnSignal
+    if (scratch.senses[SENSE.Proximity] > 0) c.bdSocialTicks[i] = (c.bdSocialTicks[i] + 1) >>> 0
     if (c.species[i] === SPECIES.Herbivore) eatFood(world, foodGrid, i, cfg.attackRange)
     if (c.energy[i] > cfg.maxEnergy) c.energy[i] = cfg.maxEnergy
   }
@@ -309,7 +386,7 @@ export function stepWorld(
   }
   compactCreatures(world)
   compactResources(world)
-  reproduce(world, tracker)
+  reproduce(world, scratch, archive, tracker)
 }
 
 /** Create a fresh world with an initial population of seed-genome creatures. */
@@ -347,6 +424,7 @@ export class SimEngine {
   private readonly creatureGrid: SpatialGrid
   private readonly foodGrid: SpatialGrid
   private readonly scratch: StepScratch
+  private readonly archive: MapElitesArchive
   private readonly generationLengthTicks: number
 
   constructor(world: WorldState, options: SimEngineOptions = {}) {
@@ -368,13 +446,24 @@ export class SimEngine {
       senses: new Float64Array(SENSE_COUNT),
       actions: new Float64Array(ACTION_COUNT),
       hidden: new Float64Array(world.brainStride),
+      bd: new Float64Array(cfg.maxPopulation * BD_DIM),
+      niche: new Int32Array(cfg.maxPopulation),
+      nicheCount: new Int32Array(NICHE_COUNT),
     }
+    this.archive = makeMapElitesArchive(world.genomeStride)
     this.generationLengthTicks = options.generationLengthTicks ?? DEFAULT_GENERATION_TICKS
     this.tracker = new GenerationTracker(this.generationLengthTicks)
   }
 
   step(): void {
-    stepWorld(this.world, this.creatureGrid, this.foodGrid, this.scratch, this.tracker)
+    stepWorld(
+      this.world,
+      this.creatureGrid,
+      this.foodGrid,
+      this.scratch,
+      this.archive,
+      this.tracker,
+    )
     if (this.world.tick % this.generationLengthTicks === 0) {
       this.tracker.sample(this.world.tick, this.world)
     }
