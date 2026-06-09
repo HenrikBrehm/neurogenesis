@@ -42,7 +42,7 @@ describe('GATE 4 — sim throughput', () => {
     const median = sorted[windows >> 1]
     const firstHalf = msPerTick.slice(0, windows / 2).reduce((s, x) => s + x, 0) / (windows / 2)
     const lastHalf = msPerTick.slice(windows / 2).reduce((s, x) => s + x, 0) / (windows / 2)
-    // eslint-disable-next-line no-console
+
     console.log(
       `[perf] pop≈${pop} ms/tick: median=${median.toFixed(3)} first-half=${firstHalf.toFixed(3)} ` +
         `last-half=${lastHalf.toFixed(3)} (budget 16.67 ms; ${(1000 / median).toFixed(0)} ticks/s headroom)`,

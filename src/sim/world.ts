@@ -11,9 +11,9 @@
  */
 
 import { DEFAULT_CONFIG } from './config'
-import { brainForward } from './creatures/brain'
+import { brainForward, fastSigmoid, fastTanh } from './creatures/brain'
 import { bodyGene, dietSpecies, mutateGenomeInto, writeSeedGenome } from './creatures/genome'
-import { ACTION, ACTION_COUNT, BODY, SENSE, SENSE_COUNT } from './creatures/layout'
+import { ACTION, ACTION_COUNT, BODY, SENSE, SENSE_COUNT, weightSections } from './creatures/layout'
 import { computeSenses } from './creatures/senses'
 import { makeWorldState } from './core/serialization'
 import { nextFloatRange, nextUnitVector } from './core/rng'
@@ -439,6 +439,25 @@ export interface SimEngineOptions {
   generationLengthTicks?: number
 }
 
+/** A snapshot of one creature's brain for the inspector (USP #3). */
+export interface InspectResult {
+  found: boolean
+  id: number
+  hidden: number
+  senses: Float64Array
+  hiddenAct: Float64Array
+  outputs: Float64Array
+  inputW: Float64Array
+  hiddenBias: Float64Array
+  outputW: Float64Array
+  outputBias: Float64Array
+  energy: number
+  age: number
+  generation: number
+  species: number
+  hue: number
+}
+
 /** Owns a WorldState plus reusable grids/scratch and a telemetry generation tracker. */
 export class SimEngine {
   readonly world: WorldState
@@ -494,6 +513,83 @@ export class SimEngine {
 
   run(ticks: number): void {
     for (let i = 0; i < ticks; i++) this.step()
+  }
+
+  /**
+   * Snapshot a creature's brain (by stable id) for the inspector: current senses, hidden
+   * activations, output-layer values, and the weight matrices. Read-only; does not mutate
+   * the world, so it never affects the determinism hash.
+   */
+  inspectCreature(id: number): InspectResult {
+    const w = this.world
+    const c = w.creatures
+    const hidden = w.brainStride
+    const senses = new Float64Array(SENSE_COUNT)
+    const hiddenAct = new Float64Array(hidden)
+    const outputs = new Float64Array(ACTION_COUNT)
+    const inputW = new Float64Array(hidden * SENSE_COUNT)
+    const hiddenBias = new Float64Array(hidden)
+    const outputW = new Float64Array(ACTION_COUNT * hidden)
+    const outputBias = new Float64Array(ACTION_COUNT)
+    let slot = -1
+    for (let i = 0; i < c.count; i++) {
+      if (c.id[i] === id) {
+        slot = i
+        break
+      }
+    }
+    if (slot < 0) {
+      return {
+        found: false,
+        id,
+        hidden,
+        senses,
+        hiddenAct,
+        outputs,
+        inputW,
+        hiddenBias,
+        outputW,
+        outputBias,
+        energy: 0,
+        age: 0,
+        generation: 0,
+        species: 0,
+        hue: 0,
+      }
+    }
+    const gp = w.genomePool
+    const gBase = slot * w.genomeStride
+    const sec = weightSections(hidden)
+    const vision = w.config.visionRange * bodyGene(gp, gBase, BODY.Vision)
+    computeSenses(w, this.creatureGrid, this.foodGrid, slot, vision, senses, this.scratch.cand)
+    for (let k = 0; k < hidden * SENSE_COUNT; k++) inputW[k] = gp[gBase + sec.inputW + k]
+    for (let j = 0; j < hidden; j++) hiddenBias[j] = gp[gBase + sec.hiddenBias + j]
+    for (let k = 0; k < ACTION_COUNT * hidden; k++) outputW[k] = gp[gBase + sec.outW + k]
+    for (let o = 0; o < ACTION_COUNT; o++) outputBias[o] = gp[gBase + sec.outBias + o]
+    const sBase = slot * hidden
+    for (let j = 0; j < hidden; j++) hiddenAct[j] = w.brainStatePool[sBase + j]
+    for (let o = 0; o < ACTION_COUNT; o++) {
+      let sum = outputBias[o]
+      for (let j = 0; j < hidden; j++) sum += outputW[o * hidden + j] * hiddenAct[j]
+      outputs[o] = o === ACTION.Thrust ? fastSigmoid(sum) : fastTanh(sum)
+    }
+    return {
+      found: true,
+      id,
+      hidden,
+      senses,
+      hiddenAct,
+      outputs,
+      inputW,
+      hiddenBias,
+      outputW,
+      outputBias,
+      energy: c.energy[slot],
+      age: c.age[slot],
+      generation: c.generation[slot],
+      species: c.species[slot],
+      hue: bodyGene(gp, gBase, BODY.Hue),
+    }
   }
 }
 

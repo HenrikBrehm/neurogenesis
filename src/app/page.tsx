@@ -1,8 +1,21 @@
+'use client'
+
+import { Hud } from '../ui/Hud'
+import { Inspector } from '../ui/Inspector'
+import { SimView } from '../ui/SimView'
+import { Telemetry } from '../ui/Telemetry'
+
 export default function HomePage() {
   return (
-    <main className="boot">
-      <h1 className="boot__title">NEUROGENESIS</h1>
-      <p className="boot__subtitle">deterministic neural-creature evolution — booting…</p>
+    <main className="app">
+      <section className="stage">
+        <SimView />
+      </section>
+      <aside className="sidebar">
+        <Hud />
+        <Telemetry />
+        <Inspector />
+      </aside>
     </main>
   )
 }
