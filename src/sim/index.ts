@@ -49,4 +49,23 @@ export {
 } from './core/serialization'
 
 export { SpatialGrid } from './world/space'
-export { SimEngine, makeEngine, makeWorld, stepWorld, spawnCreature } from './world'
+export {
+  type SimEngineOptions,
+  type StepScratch,
+  SimEngine,
+  makeEngine,
+  makeWorld,
+  stepWorld,
+} from './world'
+
+export * from './creatures/layout'
+export { brainForward, fastSigmoid, fastTanh, readHiddenActivations } from './creatures/brain'
+export { dietSpecies, bodyGene, writeSeedGenome, mutateGenomeInto } from './creatures/genome'
+export { computeSenses } from './creatures/senses'
+export {
+  type FitnessWeights,
+  type GenerationStats,
+  DEFAULT_FITNESS_WEIGHTS,
+  GenerationTracker,
+  computeFitness,
+} from './evolution/selection'

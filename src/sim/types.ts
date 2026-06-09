@@ -81,6 +81,11 @@ export interface EntitySoA {
   species: Uint8Array
   genomeOffset: Uint32Array
   brainStateOffset: Uint32Array
+  // Lifetime stats (heritable bookkeeping for fitness + telemetry).
+  birthTick: Uint32Array
+  generation: Uint32Array
+  offspring: Uint32Array
+  foodEaten: Uint32Array
 }
 
 /** Food storage as a Structure-of-Arrays, densely packed in [0, count). */
@@ -107,8 +112,12 @@ export interface WorldState {
   nextId: number
   creatures: EntitySoA
   resources: ResourceSoA
+  /** Float64 count per creature genome block (body genes + weights). */
+  genomeStride: number
+  /** Float64 count per creature recurrent brain-state block (hidden activations). */
+  brainStride: number
+  /** Packed genome blocks: slot i lives at [i*genomeStride, (i+1)*genomeStride). */
   genomePool: Float64Array
-  genomePoolLen: number
+  /** Packed recurrent brain-state blocks: slot i at [i*brainStride, (i+1)*brainStride). */
   brainStatePool: Float64Array
-  brainStatePoolLen: number
 }

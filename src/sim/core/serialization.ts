@@ -1,13 +1,16 @@
 /**
  * core/serialization — the single definition of "what the world is".
  *
- * Provides canonical, byte-exact (de)serialization of the entire WorldState into
- * one ArrayBuffer, a deterministic 64-bit world hash over those bytes, and a
- * compact (seed + config) share form. The canonical field order below is the
- * determinism contract: downstream modules APPEND fields and bump SNAPSHOT_VERSION,
- * never insert.
+ * Canonical, byte-exact (de)serialization of the entire WorldState into one ArrayBuffer,
+ * a deterministic 64-bit world hash over those bytes, and a compact (seed + config)
+ * share form. The canonical field order is the determinism contract: downstream modules
+ * APPEND fields and bump SNAPSHOT_VERSION, never insert.
+ *
+ * v2 adds creature lifetime-stat fields and the genome/brain-state pools (strided,
+ * one block per creature; only the live [0, count) prefix is serialized).
  */
 
+import { brainStrideFor, genomeStrideFor } from '../creatures/layout'
 import {
   type EntitySoA,
   type EvolutionMode,
@@ -19,7 +22,7 @@ import { fnv1a64 } from './hash'
 import { makeRng, readRngState, RNG_STATE_BYTES, writeRngState } from './rng'
 
 export const SNAPSHOT_MAGIC = 0x4e47454e // 'NGEN'
-export const SNAPSHOT_VERSION = 1
+export const SNAPSHOT_VERSION = 2
 
 /** Thrown when a buffer cannot be decoded (bad magic or unsupported version). */
 export class SnapshotError extends Error {
@@ -60,7 +63,9 @@ const CONFIG_F64_FIELDS = [
 ] as const
 
 const CONFIG_BYTES = CONFIG_F64_FIELDS.length * 8 + 2
-const ENTITY_BYTES_PER = 66 // id4 + alive1 + 6×f64(48) + age4 + species1 + genomeOffset4 + brainStateOffset4
+// id4 + alive1 + 6×f64(48) + age4 + species1 + genomeOffset4 + brainStateOffset4
+// + birthTick4 + generation4 + offspring4 + foodEaten4
+const ENTITY_BYTES_PER = 82
 const RESOURCE_BYTES_PER = 25 // posX8 + posY8 + amount8 + alive1
 
 // --- SoA construction ---
@@ -81,6 +86,10 @@ function makeEntitySoA(capacity: number): EntitySoA {
     species: new Uint8Array(capacity),
     genomeOffset: new Uint32Array(capacity),
     brainStateOffset: new Uint32Array(capacity),
+    birthTick: new Uint32Array(capacity),
+    generation: new Uint32Array(capacity),
+    offspring: new Uint32Array(capacity),
+    foodEaten: new Uint32Array(capacity),
   }
 }
 
@@ -96,6 +105,10 @@ function makeResourceSoA(capacity: number): ResourceSoA {
 }
 
 export function makeWorldState(seed: bigint, config: SimConfig): WorldState {
+  const hidden = Math.max(1, Math.floor(config.hiddenNeurons))
+  const genomeStride = genomeStrideFor(hidden)
+  const brainStride = brainStrideFor(hidden)
+  const cap = config.maxPopulation
   return {
     version: SNAPSHOT_VERSION,
     seed,
@@ -103,12 +116,12 @@ export function makeWorldState(seed: bigint, config: SimConfig): WorldState {
     rng: makeRng(seed),
     tick: 0,
     nextId: 1,
-    creatures: makeEntitySoA(config.maxPopulation),
+    creatures: makeEntitySoA(cap),
     resources: makeResourceSoA(config.foodMaxCount),
-    genomePool: new Float64Array(0),
-    genomePoolLen: 0,
-    brainStatePool: new Float64Array(0),
-    brainStatePoolLen: 0,
+    genomeStride,
+    brainStride,
+    genomePool: new Float64Array(cap * genomeStride),
+    brainStatePool: new Float64Array(cap * brainStride),
   }
 }
 
@@ -224,6 +237,8 @@ function readF64(view: DataView, o: number, arr: Float64Array, count: number): n
 export function serializeWorld(world: WorldState): ArrayBuffer {
   const c = world.creatures
   const r = world.resources
+  const genomeLiveLen = c.count * world.genomeStride
+  const brainLiveLen = c.count * world.brainStride
   const size =
     8 + // magic + version
     8 + // seed (2×u32)
@@ -235,10 +250,9 @@ export function serializeWorld(world: WorldState): ArrayBuffer {
     c.count * ENTITY_BYTES_PER +
     8 + // resources count + capacity
     r.count * RESOURCE_BYTES_PER +
-    4 +
-    world.genomePoolLen * 8 +
-    4 +
-    world.brainStatePoolLen * 8
+    8 + // genomeStride + brainStride
+    genomeLiveLen * 8 +
+    brainLiveLen * 8
 
   const buf = new ArrayBuffer(size)
   const view = new DataView(buf)
@@ -275,6 +289,10 @@ export function serializeWorld(world: WorldState): ArrayBuffer {
   o = writeU8(view, o, c.species, c.count)
   o = writeU32(view, o, c.genomeOffset, c.count)
   o = writeU32(view, o, c.brainStateOffset, c.count)
+  o = writeU32(view, o, c.birthTick, c.count)
+  o = writeU32(view, o, c.generation, c.count)
+  o = writeU32(view, o, c.offspring, c.count)
+  o = writeU32(view, o, c.foodEaten, c.count)
 
   view.setUint32(o, r.count, true)
   o += 4
@@ -285,12 +303,12 @@ export function serializeWorld(world: WorldState): ArrayBuffer {
   o = writeF64(view, o, r.amount, r.count)
   o = writeU8(view, o, r.alive, r.count)
 
-  view.setUint32(o, world.genomePoolLen, true)
+  view.setUint32(o, world.genomeStride, true)
   o += 4
-  o = writeF64(view, o, world.genomePool, world.genomePoolLen)
-  view.setUint32(o, world.brainStatePoolLen, true)
+  view.setUint32(o, world.brainStride, true)
   o += 4
-  o = writeF64(view, o, world.brainStatePool, world.brainStatePoolLen)
+  o = writeF64(view, o, world.genomePool, genomeLiveLen)
+  o = writeF64(view, o, world.brainStatePool, brainLiveLen)
 
   return buf
 }
@@ -341,6 +359,10 @@ export function deserializeWorld(buffer: ArrayBuffer): WorldState {
   o = readU8(view, o, creatures.species, cCount)
   o = readU32(view, o, creatures.genomeOffset, cCount)
   o = readU32(view, o, creatures.brainStateOffset, cCount)
+  o = readU32(view, o, creatures.birthTick, cCount)
+  o = readU32(view, o, creatures.generation, cCount)
+  o = readU32(view, o, creatures.offspring, cCount)
+  o = readU32(view, o, creatures.foodEaten, cCount)
 
   const rCount = view.getUint32(o, true)
   o += 4
@@ -353,14 +375,14 @@ export function deserializeWorld(buffer: ArrayBuffer): WorldState {
   o = readF64(view, o, resources.amount, rCount)
   o = readU8(view, o, resources.alive, rCount)
 
-  const genomePoolLen = view.getUint32(o, true)
+  const genomeStride = view.getUint32(o, true)
   o += 4
-  const genomePool = new Float64Array(genomePoolLen)
-  o = readF64(view, o, genomePool, genomePoolLen)
-  const brainStatePoolLen = view.getUint32(o, true)
+  const brainStride = view.getUint32(o, true)
   o += 4
-  const brainStatePool = new Float64Array(brainStatePoolLen)
-  o = readF64(view, o, brainStatePool, brainStatePoolLen)
+  const genomePool = new Float64Array(cCapacity * genomeStride)
+  o = readF64(view, o, genomePool, cCount * genomeStride)
+  const brainStatePool = new Float64Array(cCapacity * brainStride)
+  o = readF64(view, o, brainStatePool, cCount * brainStride)
 
   return {
     version,
@@ -371,10 +393,10 @@ export function deserializeWorld(buffer: ArrayBuffer): WorldState {
     nextId,
     creatures,
     resources,
+    genomeStride,
+    brainStride,
     genomePool,
-    genomePoolLen,
     brainStatePool,
-    brainStatePoolLen,
   }
 }
 
