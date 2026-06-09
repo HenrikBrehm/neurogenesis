@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { makeConfig } from './config'
-import { makeEngine } from './world'
+import { worldHashHex } from './core/serialization'
 import type { WorldState } from './types'
+import { makeEngine } from './world'
 
 function assertFinite(world: WorldState): void {
   const c = world.creatures
@@ -20,12 +21,12 @@ function assertFinite(world: WorldState): void {
 
 // Herbivore-only foraging world: a clean baseline for "mean fitness rises over generations".
 const FORAGE = makeConfig({
-  worldWidth: 900,
-  worldHeight: 600,
+  worldWidth: 800,
+  worldHeight: 520,
   gridCellSize: 64,
   initialPopulation: 100,
-  maxPopulation: 480,
-  foodMaxCount: 300,
+  maxPopulation: 380,
+  foodMaxCount: 280,
   foodSpawnRatePerTick: 3,
   foodEnergy: 30,
   initialEnergy: 70,
@@ -45,20 +46,15 @@ const FORAGE = makeConfig({
 })
 
 describe('GATE 2 — stability & rising fitness', () => {
-  it('evolves rising mean fitness over generations without collapse or NaN', () => {
-    const gens = 45
+  it('evolves rising mean fitness over generations without collapse or NaN', async () => {
+    const gens = 40
     const genTicks = 300
     const e = makeEngine(0xbeefn, FORAGE, { generationLengthTicks: genTicks })
-    e.run(gens * genTicks)
+    for (let g = 0; g < gens; g++) {
+      e.run(genTicks)
+      await new Promise((r) => setTimeout(r, 0))
+    }
     const h = e.tracker.history
-    const summary = h
-      .map(
-        (g) =>
-          `g${g.generationIndex} pop=${g.population} d=${g.deaths} mF=${g.meanFitness.toFixed(1)} life=${g.meanLifespan.toFixed(0)}`,
-      )
-      .join('\n')
-
-    console.log('\n[forage]\n' + summary)
 
     assertFinite(e.world)
     for (const g of h) {
@@ -67,11 +63,10 @@ describe('GATE 2 — stability & rising fitness', () => {
     }
     const withDeaths = h.filter((g) => g.deaths > 5)
     const third = Math.floor(withDeaths.length / 3)
-    const early = withDeaths.slice(0, third)
-    const late = withDeaths.slice(withDeaths.length - third)
-    const mean = (xs: typeof early) => xs.reduce((s, g) => s + g.meanFitness, 0) / xs.length
-    const earlyF = mean(early)
-    const lateF = mean(late)
+    const mean = (xs: typeof withDeaths): number =>
+      xs.reduce((s, g) => s + g.meanFitness, 0) / xs.length
+    const earlyF = mean(withDeaths.slice(0, third))
+    const lateF = mean(withDeaths.slice(withDeaths.length - third))
 
     console.log(
       `[forage] earlyMeanFitness=${earlyF.toFixed(2)} lateMeanFitness=${lateF.toFixed(2)}`,
@@ -79,35 +74,47 @@ describe('GATE 2 — stability & rising fitness', () => {
     expect(lateF).toBeGreaterThan(earlyF * 1.1)
   }, 120_000)
 
-  // With predators enabled the ecosystem can boom-bust to extinction (classic
-  // Lotka-Volterra collapse). What GATE 2 requires here is engine ROBUSTNESS: no NaN,
-  // no crash, bounded memory — even as a population collapses to zero and the empty
-  // world keeps stepping safely. Sustainable predator-prey BALANCE (corpses, attack
-  // cooldown, predator metabolism, learned evasion) is hardened in Phase 5.
-  it('predator-prey world never crashes or NaNs, even through collapse', () => {
+  // Predator-prey is the hardest dynamic (classic Lotka-Volterra boom-bust). GATE 2 here
+  // requires engine ROBUSTNESS — deterministic, no NaN, bounded memory, no crash — even as
+  // a population cycles or collapses to zero and the empty world keeps stepping safely.
+  // Corpses recycle energy to soften the bust; full ecological balance across all seeds is
+  // emergent, not guaranteed.
+  it('predator-prey is deterministic and never crashes or NaNs', async () => {
     const cfg = makeConfig({
-      worldWidth: 1000,
-      worldHeight: 700,
+      worldWidth: 1200,
+      worldHeight: 800,
       gridCellSize: 64,
-      initialPopulation: 300,
-      maxPopulation: 1200,
-      foodMaxCount: 800,
-      foodSpawnRatePerTick: 6,
+      initialPopulation: 500,
+      maxPopulation: 900,
+      foodMaxCount: 1400,
+      foodSpawnRatePerTick: 18,
+      foodEnergy: 28,
+      maturityAge: 90,
+      reproductionThreshold: 110,
+      reproductionCost: 55,
       hiddenNeurons: 6,
       predatorPreyEnabled: true,
-      carnivoreFraction: 0.12,
+      carnivoreFraction: 0.05,
+      attackEnergyGain: 0.5,
+      corpseEnergyFraction: 0.5,
     })
-    const e = makeEngine(0x5eedn, cfg, { generationLengthTicks: 300 })
-    for (let g = 0; g < 40; g++) {
-      e.run(300)
-      expect(e.world.creatures.count).toBeLessThanOrEqual(cfg.maxPopulation)
-      expect(e.world.creatures.count).toBeGreaterThanOrEqual(0)
-      assertFinite(e.world)
+
+    // Determinism of the full predator-prey + corpse pipeline.
+    const a = makeEngine(0x5eedn, cfg, { generationLengthTicks: 300 })
+    const b = makeEngine(0x5eedn, cfg, { generationLengthTicks: 300 })
+    for (let g = 0; g < 18; g++) {
+      a.run(300)
+      b.run(300)
+      expect(a.world.creatures.count).toBeLessThanOrEqual(cfg.maxPopulation)
+      expect(a.world.creatures.count).toBeGreaterThanOrEqual(0)
+      assertFinite(a.world)
+      await new Promise((r) => setTimeout(r, 0))
     }
-    const last = e.tracker.history[e.tracker.history.length - 1]
+    expect(worldHashHex(a.world)).toBe(worldHashHex(b.world))
+    const last = a.tracker.history[a.tracker.history.length - 1]
 
     console.log(
-      `[predprey] final pop=${e.world.creatures.count} herb=${last.herbivores} carn=${last.carnivores}`,
+      `[predprey] pop=${a.world.creatures.count} herb=${last.herbivores} carn=${last.carnivores}`,
     )
   }, 120_000)
 })

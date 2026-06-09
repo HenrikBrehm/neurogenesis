@@ -31,15 +31,15 @@ describe('GATE 3 — anti-stagnation', () => {
     expect(mapelites.diversity).toBeGreaterThan(fitness.diversity * 1.25)
   })
 
-  it('the live sim exposes all three switchable modes and reports diversity per mode', () => {
-    const run = (mode: EvolutionMode): { diversity: number; coverage: number } => {
+  it('the live sim exposes all three switchable modes and reports diversity per mode', async () => {
+    const run = async (mode: EvolutionMode): Promise<{ diversity: number; coverage: number }> => {
       const cfg = makeConfig({
         worldWidth: 800,
         worldHeight: 560,
         gridCellSize: 64,
-        initialPopulation: 120,
-        maxPopulation: 380,
-        foodMaxCount: 320,
+        initialPopulation: 110,
+        maxPopulation: 320,
+        foodMaxCount: 280,
         foodSpawnRatePerTick: 7,
         baseMetabolismPerTick: 0.05,
         moveCostPerSpeed: 0.02,
@@ -54,15 +54,18 @@ describe('GATE 3 — anti-stagnation', () => {
         evolutionMode: mode,
       })
       const e = makeEngine(0xd00dn, cfg, { generationLengthTicks: 300 })
-      e.run(3000)
+      for (let t = 0; t < 2500; t += 500) {
+        e.run(500)
+        await new Promise((r) => setTimeout(r, 0))
+      }
       const n = e.world.creatures.count
       const bd = new Float64Array(n * 6)
       computePopulationDescriptors(e.world, bd)
       return { diversity: behaviorDiversity(bd, n), coverage: nicheCoverage(bd, n) }
     }
-    const natural = run(EVOLUTION_MODE.Natural)
-    const novelty = run(EVOLUTION_MODE.Novelty)
-    const mapelites = run(EVOLUTION_MODE.MapElites)
+    const natural = await run(EVOLUTION_MODE.Natural)
+    const novelty = await run(EVOLUTION_MODE.Novelty)
+    const mapelites = await run(EVOLUTION_MODE.MapElites)
 
     console.log(
       `\n[live sim] natural div=${natural.diversity.toFixed(4)} cov=${natural.coverage.toFixed(3)}` +

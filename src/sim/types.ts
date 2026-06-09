@@ -59,6 +59,9 @@ export interface SimConfig {
   evolutionMode: EvolutionMode
   mutationRate: number
   mutationStrength: number
+  // Ecology: fraction of a base meal a dead creature leaves behind as scavengeable food
+  // (recycles energy and softens predator-prey boom-bust). 0 disables corpses.
+  corpseEnergyFraction: number
 }
 
 /**
@@ -102,6 +105,8 @@ export interface ResourceSoA {
   posY: Float64Array
   amount: Float64Array
   alive: Uint8Array
+  /** 0 = plant (herbivore food), 1 = corpse (carnivore-only meat). */
+  kind: Uint8Array
 }
 
 /**

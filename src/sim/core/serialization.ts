@@ -22,7 +22,7 @@ import { hash64Hex } from './hash'
 import { makeRng, readRngState, RNG_STATE_BYTES, writeRngState } from './rng'
 
 export const SNAPSHOT_MAGIC = 0x4e47454e // 'NGEN'
-export const SNAPSHOT_VERSION = 3
+export const SNAPSHOT_VERSION = 4
 
 /** Thrown when a buffer cannot be decoded (bad magic or unsupported version). */
 export class SnapshotError extends Error {
@@ -60,6 +60,7 @@ const CONFIG_F64_FIELDS = [
   'attackEnergyGain',
   'mutationRate',
   'mutationStrength',
+  'corpseEnergyFraction',
 ] as const
 
 const CONFIG_BYTES = CONFIG_F64_FIELDS.length * 8 + 2
@@ -67,7 +68,7 @@ const CONFIG_BYTES = CONFIG_F64_FIELDS.length * 8 + 2
 // + birthTick4 + generation4 + offspring4 + foodEaten4  (= 82)
 // + bdSumSpeed8 + bdSumTurn8 + bdSocialTicks4 + bdStartX8 + bdStartY8  (= 36)
 const ENTITY_BYTES_PER = 118
-const RESOURCE_BYTES_PER = 25 // posX8 + posY8 + amount8 + alive1
+const RESOURCE_BYTES_PER = 26 // posX8 + posY8 + amount8 + alive1 + kind1
 
 // --- SoA construction ---
 
@@ -107,6 +108,7 @@ function makeResourceSoA(capacity: number): ResourceSoA {
     posY: new Float64Array(capacity),
     amount: new Float64Array(capacity),
     alive: new Uint8Array(capacity),
+    kind: new Uint8Array(capacity),
   }
 }
 
@@ -179,6 +181,7 @@ function readConfig(view: DataView, start: number): { config: SimConfig; offset:
     attackEnergyGain: get(),
     mutationRate: get(),
     mutationStrength: get(),
+    corpseEnergyFraction: get(),
     predatorPreyEnabled: view.getUint8(o) !== 0,
     evolutionMode: view.getUint8(o + 1) as EvolutionMode,
   }
@@ -313,6 +316,7 @@ export function serializeWorld(world: WorldState): ArrayBuffer {
   o = writeF64(view, o, r.posY, r.count)
   o = writeF64(view, o, r.amount, r.count)
   o = writeU8(view, o, r.alive, r.count)
+  o = writeU8(view, o, r.kind, r.count)
 
   view.setUint32(o, world.genomeStride, true)
   o += 4
@@ -390,6 +394,7 @@ export function deserializeWorld(buffer: ArrayBuffer): WorldState {
   o = readF64(view, o, resources.posY, rCount)
   o = readF64(view, o, resources.amount, rCount)
   o = readU8(view, o, resources.alive, rCount)
+  o = readU8(view, o, resources.kind, rCount)
 
   const genomeStride = view.getUint32(o, true)
   o += 4

@@ -33,6 +33,7 @@ export const DEFAULT_CONFIG: SimConfig = {
   evolutionMode: EVOLUTION_MODE.Natural,
   mutationRate: 0.12,
   mutationStrength: 0.12,
+  corpseEnergyFraction: 0.5,
 }
 
 /** Shallow copy of a config (all fields are primitives). */

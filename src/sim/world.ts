@@ -105,6 +105,7 @@ function spawnFood(world: WorldState): void {
     r.posY[slot] = nextFloatRange(rng, 0, cfg.worldHeight)
     r.amount[slot] = cfg.foodEnergy
     r.alive[slot] = 1
+    r.kind[slot] = 0 // plant
   }
 }
 
@@ -114,6 +115,7 @@ function eatFood(
   i: number,
   radius: number,
   cand: Int32Array,
+  eatKind: number,
 ): void {
   const c = world.creatures
   const r = world.resources
@@ -125,7 +127,7 @@ function eatFood(
   let bestD2 = Infinity
   for (let q = 0; q < n; q++) {
     const j = cand[q]
-    if (!r.alive[j] || r.amount[j] <= 0) continue
+    if (!r.alive[j] || r.amount[j] <= 0 || r.kind[j] !== eatKind) continue
     const d2 = toroidalDist2(px, py, r.posX[j], r.posY[j], cfg.worldWidth, cfg.worldHeight)
     if (d2 < bestD2) {
       bestD2 = d2
@@ -140,7 +142,12 @@ function eatFood(
   }
 }
 
-function predation(world: WorldState, creatureGrid: SpatialGrid, cand: Int32Array): void {
+function predation(
+  world: WorldState,
+  creatureGrid: SpatialGrid,
+  cand: Int32Array,
+  tracker: GenerationTracker | null,
+): void {
   const c = world.creatures
   const cfg = world.config
   const radius = cfg.attackRange
@@ -165,6 +172,14 @@ function predation(world: WorldState, creatureGrid: SpatialGrid, cand: Int32Arra
       c.energy[i] += gain
       c.foodEaten[i] = (c.foodEaten[i] + 1) >>> 0
       if (c.energy[i] > cfg.maxEnergy) c.energy[i] = cfg.maxEnergy
+      // The prey is consumed (no corpse); record its death now.
+      if (tracker !== null) {
+        tracker.recordDeath(
+          (world.tick - c.birthTick[bestJ]) >>> 0,
+          c.offspring[bestJ],
+          c.foodEaten[bestJ],
+        )
+      }
       c.alive[bestJ] = 0
       c.energy[bestJ] = 0
     }
@@ -225,6 +240,7 @@ function compactResources(world: WorldState): void {
         r.posY[w] = r.posY[i]
         r.amount[w] = r.amount[i]
         r.alive[w] = 1
+        r.kind[w] = r.kind[i]
       }
       w += 1
     }
@@ -337,6 +353,7 @@ export function stepWorld(
 ): void {
   const cfg = world.config
   const c = world.creatures
+  const r = world.resources
   const W = cfg.worldWidth
   const H = cfg.worldHeight
   const hidden = world.brainStride
@@ -390,20 +407,39 @@ export function stepWorld(
     c.bdSumSpeed[i] += sp
     c.bdSumTurn[i] += turnSignal < 0 ? -turnSignal : turnSignal
     if (scratch.senses[SENSE.Proximity] > 0) c.bdSocialTicks[i] = (c.bdSocialTicks[i] + 1) >>> 0
-    if (c.species[i] === SPECIES.Herbivore)
-      eatFood(world, foodGrid, i, cfg.attackRange, scratch.cand)
+    // Herbivores graze plants (kind 0); carnivores scavenge corpses (kind 1) and also hunt below.
+    eatFood(
+      world,
+      foodGrid,
+      i,
+      cfg.attackRange,
+      scratch.cand,
+      c.species[i] === SPECIES.Carnivore ? 1 : 0,
+    )
     if (c.energy[i] > cfg.maxEnergy) c.energy[i] = cfg.maxEnergy
   }
 
   creatureGrid.rebuild(c.count, c.posX, c.posY)
-  if (cfg.predatorPreyEnabled) predation(world, creatureGrid, scratch.cand)
+  if (cfg.predatorPreyEnabled) predation(world, creatureGrid, scratch.cand, tracker)
 
+  // Starvation / old-age deaths (predated prey were already removed above). These leave a
+  // scavengeable corpse, recycling energy back into the ecosystem.
+  const corpseAmount = cfg.corpseEnergyFraction * cfg.foodEnergy * 4
   for (let i = 0; i < c.count; i++) {
-    if (c.energy[i] <= 0 || (cfg.maxAge > 0 && c.age[i] >= cfg.maxAge)) {
+    if (c.alive[i] && (c.energy[i] <= 0 || (cfg.maxAge > 0 && c.age[i] >= cfg.maxAge))) {
       if (tracker !== null) {
         tracker.recordDeath((world.tick - c.birthTick[i]) >>> 0, c.offspring[i], c.foodEaten[i])
       }
       c.alive[i] = 0
+      if (cfg.corpseEnergyFraction > 0 && r.count < r.capacity) {
+        const slot = r.count
+        r.count += 1
+        r.posX[slot] = c.posX[i]
+        r.posY[slot] = c.posY[i]
+        r.amount[slot] = corpseAmount
+        r.alive[slot] = 1
+        r.kind[slot] = 1 // corpse (meat)
+      }
     }
   }
   compactCreatures(world)
